@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Retro Pixel Fighter – Mobile Edition</title>
+<style>
+  :root{
+    --bg1: #0b1220;
+    --panel: #071224;
+    --accent: #ffd166;
+  }
+  html,body{height:100%;margin:0;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto;overflow:hidden;}
+  .wrap{min-height:100%;display:flex;flex-direction:column;background:linear-gradient(180deg,var(--bg1),#04121a 60%);padding:8px;}
+  .card{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    border-radius:12px;
+    background:linear-gradient(180deg,#08151c,#05202b);
+    padding:12px;
+    box-shadow:0 12px 40px rgba(0,0,0,0.6);
+    color:#e6f6ff;
+  }
+  h1{margin:4px 0 8px;font-size:16px;text-align:center}
+  canvas{
+    display:block;
+    background:linear-gradient(180deg,#6ea3c3 0%, #24485a 50%, #0b1b26 100%);
+    border-radius:8px;
+    image-rendering: pixelated;
+    margin:0 auto;
+    box-shadow:0 8px 20px rgba(0,0,0,0.6) inset;
+    touch-action: none;
+    max-width:100%;
+    height:auto;
+  }
+  .hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;}
+  .healthWrap{display:flex;gap:6px;align-items:center;flex:1;}
+  .barBox{flex:1;max-width:140px;background:rgba(255,255,255,0.06);border-radius:6px;padding:3px;box-sizing:border-box}
+  .barFill{height:14px;border-radius:4px;background:linear-gradient(90deg,#ff5b5b,#ffa39b);width:100%;transition:width 0.2s;}
+  .barFill.ai{background:linear-gradient(90deg,#6ec6ff,#89e0ff)}
+  .label{font-weight:700;font-size:11px}
+  .center{font-weight:700;color:#dff7ff;opacity:0.9;font-size:10px;text-align:center;}
+  .msg{display:none;text-align:center;margin:8px 0;font-weight:900;padding:10px;border-radius:8px;background:rgba(0,0,0,0.45);font-size:14px;}
+  .controls{display:flex;gap:8px;margin-top:8px;justify-content:center;align-items:center;}
+  .btn-group{display:flex;gap:6px;}
+  .control-btn{
+    background:linear-gradient(135deg,#1a3a4a,#0d2433);
+    border:2px solid rgba(255,255,255,0.2);
+    border-radius:50%;
+    width:56px;
+    height:56px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#fff;
+    font-weight:bold;
+    font-size:20px;
+    touch-action:none;
+    user-select:none;
+    box-shadow:0 4px 12px rgba(0,0,0,0.4);
+    transition:all 0.1s;
+  }
+  .control-btn:active{
+    transform:scale(0.95);
+    box-shadow:0 2px 6px rgba(0,0,0,0.6);
+    background:linear-gradient(135deg,#0d2433,#1a3a4a);
+  }
+  .control-btn.action{
+    background:linear-gradient(135deg,#ff6b6b,#ee5a52);
+    border-color:rgba(255,255,255,0.3);
+  }
+  .control-btn.action:active{
+    background:linear-gradient(135deg,#ee5a52,#ff6b6b);
+  }
+  .control-btn.small{font-size:14px;}
+  .spacer{flex:1;}
+  
+  @media (min-width: 768px) {
+    .card{max-width:960px;margin:0 auto;}
+    canvas{width:800px;height:400px;}
+    h1{font-size:18px;}
+    .label{font-size:13px;}
+    .center{font-size:12px;}
+    .control-btn{width:64px;height:64px;}
+  }
+  
+  @media (max-width: 767px) and (orientation: landscape) {
+    .wrap{padding:4px;}
+    .card{padding:6px;}
+    h1{font-size:14px;margin:2px 0 4px;}
+    .hud{margin-bottom:4px;}
+    .controls{margin-top:4px;}
+    .control-btn{width:48px;height:48px;font-size:16px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Retro Pixel Fighter – Mobile Edition</h1>
+    <div class="hud">
+      <div class="healthWrap">
+        <div class="label">YOU</div>
+        <div class="barBox"><div id="pBar" class="barFill" style="width:100%"></div></div>
+      </div>
+      <div class="center">First to 0 HP</div>
+      <div class="healthWrap">
+        <div class="barBox"><div id="aBar" class="barFill ai" style="width:100%"></div></div>
+        <div class="label">AI</div>
+      </div>
+    </div>
+
+    <canvas id="game"></canvas>
+
+    <div class="msg" id="msg">PLAYER WINS – TAP TO RESTART</div>
+
+    <div class="controls">
+      <div class="btn-group">
+        <button class="control-btn" id="btnLeft">←</button>
+        <button class="control-btn" id="btnRight">→</button>
+        <button class="control-btn" id="btnJump">↑</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="btn-group">
+        <button class="control-btn action" id="btnPunch">👊</button>
+        <button class="control-btn action" id="btnKick">🦶</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ------------------------------
+   Mobile Retro Pixel Fighter
+   - Responsive canvas
+   - Touch controls
+   - Player vs AI
+   ------------------------------ */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+// Responsive canvas sizing
+function resizeCanvas() {
+  const container = canvas.parentElement;
+  const maxWidth = Math.min(container.clientWidth - 8, 800);
+  const isMobile = window.innerWidth < 768;
+  
+  if (isMobile) {
+    canvas.width = Math.min(maxWidth, 600);
+    canvas.height = Math.floor(canvas.width * 0.6);
+  } else {
+    canvas.width = 800;
+    canvas.height = 400;
+  }
+}
+
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+const W = () => canvas.width;
+const H = () => canvas.height;
+const GROUND_Y = () => H() - Math.floor(H() * 0.15);
+
+// Scaled config based on canvas size
+const getScaledValue = (base) => (W() / 800) * base;
+
+const CFG = {
+  get playerSpeed() { return getScaledValue(3.6); },
+  get aiSpeed() { return getScaledValue(2.6); },
+  get jumpVel() { return -10.5 * (H() / 400); },
+  get gravity() { return 0.5 * (H() / 400); },
+  get punchRange() { return getScaledValue(44); },
+  get punchDamage() { return 10; },
+  get kickRange() { return getScaledValue(54); },
+  get kickDamage() { return 16; },
+  maxHealth: 100,
+  attackCooldown: 380,
+  aiThinkInterval: 600
+};
+
+let running = true;
+let lastTime = 0;
+
+const player = {
+  get w() { return getScaledValue(44); },
+  get h() { return getScaledValue(64); },
+  x: 0, y: 0, dx: 0, dy: 0, facing: 1, onGround: true,
+  health: CFG.maxHealth,
+  attacking: false, attackType: null, lastAttack: 0
+};
+
+const ai = {
+  get w() { return getScaledValue(44); },
+  get h() { return getScaledValue(64); },
+  x: 0, y: 0, dx: 0, dy: 0, facing: -1, onGround: true,
+  health: CFG.maxHealth,
+  attacking: false, attackType: null, lastAttack: 0,
+  state: 'idle', lastThink: 0
+};
+
+// Initialize positions
+function initPositions() {
+  player.x = W() * 0.2;
+  player.y = GROUND_Y();
+  ai.x = W() * 0.7;
+  ai.y = GROUND_Y();
+}
+initPositions();
+
+const pBar = document.getElementById('pBar');
+const aBar = document.getElementById('aBar');
+const msgBox = document.getElementById('msg');
+
+// Touch controls
+const touchState = {
+  left: false, right: false, jump: false, punch: false, kick: false
+};
+
+const keys = {};
+
+function setupTouchControls() {
+  const btnLeft = document.getElementById('btnLeft');
+  const btnRight = document.getElementById('btnRight');
+  const btnJump = document.getElementById('btnJump');
+  const btnPunch = document.getElementById('btnPunch');
+  const btnKick = document.getElementById('btnKick');
+
+  const addTouchListeners = (btn, key) => {
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); touchState[key] = true; });
+    btn.addEventListener('touchend', (e) => { e.preventDefault(); touchState[key] = false; });
+    btn.addEventListener('touchcancel', (e) => { e.preventDefault(); touchState[key] = false; });
+    btn.addEventListener('mousedown', (e) => { e.preventDefault(); touchState[key] = true; });
+    btn.addEventListener('mouseup', (e) => { e.preventDefault(); touchState[key] = false; });
+  };
+
+  addTouchListeners(btnLeft, 'left');
+  addTouchListeners(btnRight, 'right');
+  addTouchListeners(btnJump, 'jump');
+  addTouchListeners(btnPunch, 'punch');
+  addTouchListeners(btnKick, 'kick');
+}
+
+setupTouchControls();
+
+// Keyboard support
+window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+function rectsOverlap(a,b){
+  return !(a.x + a.w < b.x || a.x > b.x + b.w || a.y + a.h < b.y || a.y > b.y + b.h);
+}
+
+function drawStage(){
+  ctx.fillStyle = '#0b1620';
+  ctx.fillRect(0, GROUND_Y() + player.h * 0.25, W(), H() - (GROUND_Y() + player.h * 0.25));
+  ctx.fillStyle = '#071217';
+  ctx.fillRect(0, GROUND_Y() + player.h * 0.25, W(), getScaledValue(10));
+  
+  const buildingCount = Math.floor(W() / 100);
+  for(let i=0; i<buildingCount; i++){
+    const bw = getScaledValue(28 + (i%3)*10);
+    const bx = getScaledValue(40 + i * 100);
+    const bh = getScaledValue(60 + (i%4)*22);
+    ctx.fillStyle = '#082c34';
+    ctx.fillRect(bx, GROUND_Y() - bh - getScaledValue(40), bw, bh);
+    ctx.fillStyle = '#123b44';
+    const windowSize = getScaledValue(6);
+    const windowSpacing = getScaledValue(12);
+    for(let wy=0; wy<bh; wy+=windowSpacing){
+      for(let wx=0; wx<bw; wx+=windowSpacing){
+        if(Math.random() > 0.6) ctx.fillRect(bx+2+wx, GROUND_Y() - bh - getScaledValue(40) + 2 + wy, windowSize, windowSize);
+      }
+    }
+  }
+}
+
+function drawFighter(u, tint = '#ffcc99') {
+  ctx.save();
+  const px = u.x;
+  const py = u.y - u.h;
+  
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(px + u.w/2, GROUND_Y() + (u.h * 0.12), u.w*0.9, getScaledValue(12), 0, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = tint;
+  roundRect(ctx, px + getScaledValue(6), py + getScaledValue(20), u.w - getScaledValue(12), getScaledValue(36), getScaledValue(6));
+  ctx.fillStyle = '#ffecd2';
+  roundRect(ctx, px + (u.w/2 - getScaledValue(14)), py - getScaledValue(6), getScaledValue(28), getScaledValue(28), getScaledValue(8));
+  ctx.fillStyle = '#2b2b2b';
+  ctx.fillRect(px + getScaledValue(10), py + getScaledValue(52), getScaledValue(12), getScaledValue(20));
+  ctx.fillRect(px + u.w - getScaledValue(22), py + getScaledValue(52), getScaledValue(12), getScaledValue(20));
+  
+  ctx.fillStyle = tint;
+  if(u.attacking && u.attackType === 'punch'){
+    if(u.facing === 1){
+      ctx.fillRect(px + u.w - getScaledValue(4), py + getScaledValue(28), getScaledValue(18), getScaledValue(10));
+      ctx.fillRect(px + getScaledValue(4), py + getScaledValue(28), getScaledValue(12), getScaledValue(8));
+    } else {
+      ctx.fillRect(px - getScaledValue(14), py + getScaledValue(28), getScaledValue(18), getScaledValue(10));
+      ctx.fillRect(px + u.w - getScaledValue(16), py + getScaledValue(28), getScaledValue(12), getScaledValue(8));
+    }
+  } else if(u.attacking && u.attackType === 'kick'){
+    ctx.fillRect(px + getScaledValue(10), py + getScaledValue(52), getScaledValue(12), getScaledValue(20));
+    if(u.facing === 1){
+      ctx.fillRect(px + u.w - getScaledValue(18), py + getScaledValue(40), getScaledValue(18), getScaledValue(10));
+    } else {
+      ctx.fillRect(px - getScaledValue(4), py + getScaledValue(40), getScaledValue(18), getScaledValue(10));
+    }
+    ctx.fillRect(px + getScaledValue(4), py + getScaledValue(28), getScaledValue(12), getScaledValue(8));
+    ctx.fillRect(px + u.w - getScaledValue(16), py + getScaledValue(28), getScaledValue(12), getScaledValue(8));
+  } else {
+    ctx.fillRect(px + getScaledValue(4), py + getScaledValue(28), getScaledValue(12), getScaledValue(8));
+    ctx.fillRect(px + u.w - getScaledValue(16), py + getScaledValue(28), getScaledValue(12), getScaledValue(8));
+  }
+
+  ctx.fillStyle = '#1b1b1b';
+  const eyeSize = getScaledValue(4);
+  ctx.fillRect(px + (u.w/2 - getScaledValue(6)), py + getScaledValue(2), eyeSize, eyeSize);
+  ctx.fillRect(px + (u.w/2 + getScaledValue(2)), py + getScaledValue(2), eyeSize, eyeSize);
+
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function applyPhysics(u){
+  if(!u.onGround){
+    u.dy += CFG.gravity;
+    u.y += u.dy;
+    if(u.y >= GROUND_Y()){
+      u.y = GROUND_Y();
+      u.onGround = true;
+      u.dy = 0;
+    }
+  }
+  u.x += u.dx;
+  u.x = Math.max(10, Math.min(W() - u.w - 10, u.x));
+}
+
+function doAttack(u, type){
+  const now = performance.now();
+  if(now - u.lastAttack < CFG.attackCooldown) return false;
+  u.attacking = true;
+  u.attackType = type;
+  u.lastAttack = now;
+  setTimeout(()=>{ u.attacking = false; u.attackType = null; }, 230);
+  return true;
+}
+
+function processAttacks(){
+  if(player.attacking){
+    const range = player.attackType === 'kick' ? CFG.kickRange : CFG.punchRange;
+    const dmg = player.attackType === 'kick' ? CFG.kickDamage : CFG.punchDamage;
+    const front = player.facing === 1 ? {x: player.x + player.w, y: player.y - player.h + getScaledValue(28), w: range, h: getScaledValue(28)}
+                                      : {x: player.x - range, y: player.y - player.h + getScaledValue(28), w: range, h: getScaledValue(28)};
+    const targetRect = {x: ai.x, y: ai.y - ai.h, w: ai.w, h: ai.h};
+    if(rectsOverlap(front, targetRect) && !ai._justHit){
+      ai._justHit = true;
+      ai.health = Math.max(0, ai.health - dmg);
+      setTimeout(()=>{ ai._justHit = false; }, 220);
+    }
+  }
+
+  if(ai.attacking){
+    const range = ai.attackType === 'kick' ? CFG.kickRange : CFG.punchRange;
+    const dmg = ai.attackType === 'kick' ? CFG.kickDamage : CFG.punchDamage;
+    const front = ai.facing === 1 ? {x: ai.x + ai.w, y: ai.y - ai.h + getScaledValue(28), w: range, h: getScaledValue(28)}
+                                 : {x: ai.x - range, y: ai.y - ai.h + getScaledValue(28), w: range, h: getScaledValue(28)};
+    const targetRect = {x: player.x, y: player.y - player.h, w: player.w, h: player.h};
+    if(rectsOverlap(front, targetRect) && !player._justHit){
+      player._justHit = true;
+      player.health = Math.max(0, player.health - dmg);
+      setTimeout(()=>{ player._justHit = false; }, 220);
+    }
+  }
+}
+
+function aiThink(){
+  const now = performance.now();
+  if(now - ai.lastThink < CFG.aiThinkInterval) return;
+  ai.lastThink = now;
+
+  const distance = (player.x - ai.x);
+  const abs = Math.abs(distance);
+
+  ai.facing = (distance > 0) ? 1 : -1;
+
+  if(abs > getScaledValue(120)){
+    ai.dx = (distance > 0) ? CFG.aiSpeed : -CFG.aiSpeed;
+    ai.state = 'approach';
+    if(Math.random() < 0.06 && ai.onGround){
+      ai.dy = CFG.jumpVel * 0.9; ai.onGround = false;
+    }
+  } else {
+    ai.dx = 0;
+    if(Math.random() < 0.58){
+      const atype = Math.random() < 0.45 ? 'punch' : 'kick';
+      doAttack(ai, atype);
+      ai.state = 'attack';
+    } else {
+      if(Math.random() < 0.45 && ai.onGround){
+        ai.dy = CFG.jumpVel * 0.9; ai.onGround = false;
+        ai.state = 'jump';
+      } else {
+        ai.dx = (Math.random() < 0.5) ? -CFG.aiSpeed*0.6 : CFG.aiSpeed*0.6;
+        ai.state = 'shuffle';
+      }
+    }
+  }
+
+  if(ai.health < 25 && Math.random() < 0.4){
+    ai.dx = (distance > 0) ? -CFG.aiSpeed*1.6 : CFG.aiSpeed*1.6;
+    ai.state = 'retreat';
+  }
+}
+
+function handleInput(){
+  const left = keys['ArrowLeft'] || touchState.left;
+  const right = keys['ArrowRight'] || touchState.right;
+  const up = keys['ArrowUp'] || touchState.jump;
+  
+  player.dx = 0;
+  if(left) player.dx = -CFG.playerSpeed;
+  if(right) player.dx = CFG.playerSpeed;
+  if(player.dx !== 0) player.facing = player.dx > 0 ? 1 : -1;
+  
+  if(up && player.onGround){
+    player.dy = CFG.jumpVel; player.onGround = false;
+  }
+  
+  if(keys['Space'] || touchState.punch) doAttack(player, 'punch');
+  if(keys['ShiftLeft'] || keys['ShiftRight'] || touchState.kick) doAttack(player, 'kick');
+}
+
+function update(dt){
+  if(!running) return;
+
+  handleInput();
+  aiThink();
+  applyPhysics(player);
+  applyPhysics(ai);
+
+  if(Math.abs((player.x + player.w/2) - (ai.x + ai.w/2)) < getScaledValue(14)){
+    if(player.x < ai.x){
+      player.x -= 1; ai.x += 1;
+    } else {
+      player.x += 1; ai.x -= 1;
+    }
+  }
+
+  player.facing = (player.x < ai.x) ? 1 : -1;
+  ai.facing = (ai.x < player.x) ? 1 : -1;
+
+  player.x = Math.max(8, Math.min(W() - player.w - 8, player.x));
+  ai.x = Math.max(8, Math.min(W() - ai.w - 8, ai.x));
+
+  processAttacks();
+
+  pBar.style.width = (player.health / CFG.maxHealth * 100) + '%';
+  aBar.style.width = (ai.health / CFG.maxHealth * 100) + '%';
+
+  if(player.health <= 0 || ai.health <= 0){
+    running = false;
+    showWinner(player.health > ai.health ? 'PLAYER' : 'AI');
+  }
+}
+
+function render(){
+  ctx.clearRect(0,0,W(),H());
+  drawStage();
+  drawFighter(ai, '#78c6ff');
+  drawFighter(player, '#ff9b73');
+
+  const fontSize = Math.floor(getScaledValue(12));
+  ctx.fillStyle = '#e6f7ff';
+  ctx.font = `${fontSize}px monospace`;
+  ctx.fillText('HP: ' + Math.max(0, Math.round(player.health)), getScaledValue(18), getScaledValue(20));
+  ctx.fillText('HP: ' + Math.max(0, Math.round(ai.health)), W() - getScaledValue(80), getScaledValue(20));
+}
+
+function showWinner(who){
+  msgBox.style.display = 'block';
+  msgBox.textContent = who + ' WINS – TAP TO RESTART';
+  msgBox.addEventListener('click', restart);
+}
+
+function restart(){
+  msgBox.style.display = 'none';
+  msgBox.removeEventListener('click', restart);
+  initPositions();
+  player.dx = 0; player.dy = 0; player.onGround = true; player.health = CFG.maxHealth; player.attacking = false;
+  ai.dx = 0; ai.dy = 0; ai.onGround = true; ai.health = CFG.maxHealth; ai.attacking = false; ai.lastThink = 0;
+  running = true;
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function loop(ts){
+  if(!lastTime) lastTime = ts;
+  const dt = ts - lastTime;
+  lastTime = ts;
+  update(dt);
+  render();
+  if(running) requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+
+window.addEventListener("keydown", function(e) {
+  const keysToPrevent = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'];
+  if (keysToPrevent.includes(e.code)) e.preventDefault();
+}, false);
+
+</script>
+</body>
+</html>
